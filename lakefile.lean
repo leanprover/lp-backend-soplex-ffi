@@ -14,7 +14,7 @@ require LPCore from git "https://github.com/leanprover/lp-core" @ "e4fee1520c355
 
 require LPTactic from git "https://github.com/leanprover/lp-tactic" @ "c268ec61132ef38a2beb51656d65c4c7fb8475e2"
 
-require SoplexFFI from git "https://github.com/leanprover/soplex-ffi" @ "356d32ed028f61d059a07941bae56592bbdde2a0"
+require SoplexFFI from git "https://github.com/leanprover/soplex-ffi" @ "75eeb745837e95b00b81061b7bfbc96242ad39ee"
 
 def sanitizerEnabled : Bool :=
   match get_config? sanitize with
@@ -91,7 +91,14 @@ def soplexFFIRuntimeLinkArgs : Array String :=
       "-Wl,--start-group",
       (mingwLibDir / "libstdc++.a").toString,
       (mingwLibDir / "libgmpxx.a").toString,
+      -- MSYS2's `gmp.h` declares every GMP function `dllimport`, so the
+      -- objects reference `__imp___gmpq_*`. Until v4.38 the Lean toolchain's
+      -- own GMP satisfied those; now only this static archive is left, and
+      -- lld resolves `__imp_` references to a static definition only once
+      -- the member is loaded. `--whole-archive` loads them all.
+      "-Wl,--whole-archive",
       (mingwLibDir / "libgmp.a").toString,
+      "-Wl,--no-whole-archive",
       "-lmingw32",
       "-lgcc_s",
       "-lmingwex",
