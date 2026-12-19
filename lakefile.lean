@@ -10,11 +10,11 @@ open System Lake DSL
   `initialize` block that calls `LPTactic.registerBackend`.
 -/
 
-require LPCore from git "https://github.com/leanprover/lp-core" @ "8b6d241bc84e54357aa6628f1b18ff795d53de7e"
+require LPCore from git "https://github.com/leanprover/lp-core" @ "e4fee1520c35548854cff01f7a803dc6e72ab42a"
 
-require LPTactic from git "https://github.com/leanprover/lp-tactic" @ "86634295a1fa2b45110a680215e208b16f40cd33"
+require LPTactic from git "https://github.com/leanprover/lp-tactic" @ "c268ec61132ef38a2beb51656d65c4c7fb8475e2"
 
-require SoplexFFI from git "https://github.com/leanprover/soplex-ffi" @ "c076d61ac71c3b95fd61845ff914f4c0035b3ff5"
+require SoplexFFI from git "https://github.com/leanprover/soplex-ffi" @ "9b0af3cad8648ff91896b4df7e94ddfd918f1792"
 
 def sanitizerEnabled : Bool :=
   match get_config? sanitize with
@@ -70,7 +70,11 @@ def leanLibDirArgs : Array String :=
 
 def soplexFFIRuntimeLinkArgs : Array String :=
   if System.Platform.isOSX then
-    #[]
+    -- GMP: until v4.38 the Lean toolchain linked its own static GMP into every
+    -- executable, which also satisfied the bridge's `__gmpz_*` / `__gmpq_*`
+    -- references. v4.38 dropped GMP from the toolchain, so name Homebrew's
+    -- (as `SoplexFFI`'s own lakefile does).
+    #["-L/opt/homebrew/lib", "-L/usr/local/lib", "-lgmpxx", "-lgmp"]
   else if System.Platform.isWindows then
     let mingwLibDir := soplexFFIRoot / "vendor" / "mingw-libs"
     -- The Lean toolchain's `crt2.o` references `_gnu_exception_handler` and
@@ -87,7 +91,14 @@ def soplexFFIRuntimeLinkArgs : Array String :=
       "-Wl,--start-group",
       (mingwLibDir / "libstdc++.a").toString,
       (mingwLibDir / "libgmpxx.a").toString,
+      -- MSYS2's `gmp.h` declares every GMP function `dllimport`, so the
+      -- objects reference `__imp___gmpq_*`. Until v4.38 the Lean toolchain's
+      -- own GMP satisfied those; now only this static archive is left, and
+      -- lld resolves `__imp_` references to a static definition only once
+      -- the member is loaded. `--whole-archive` loads them all.
+      "-Wl,--whole-archive",
       (mingwLibDir / "libgmp.a").toString,
+      "-Wl,--no-whole-archive",
       "-lmingw32",
       "-lgcc_s",
       "-lmingwex",
@@ -98,7 +109,9 @@ def soplexFFIRuntimeLinkArgs : Array String :=
     -- dirs, but those also hold Ubuntu's `libc++.so`; keep the
     -- toolchain lib dir FIRST so `-lc++` binds to the toolchain's.
     leanLibDirArgs ++
-    #["-L/usr/lib/x86_64-linux-gnu",
+    #[(soplexFFIRoot / "build-gmp" / "libgmp.a").toString,
+      "-Wl,--exclude-libs,libgmp.a",
+      "-L/usr/lib/x86_64-linux-gnu",
       "-L/usr/lib/aarch64-linux-gnu",
       "-L/usr/lib64",
       "-L/usr/lib"] ++ sanitizerArgs
@@ -110,9 +123,15 @@ def soplexFFIRuntimeLinkArgs : Array String :=
     -- (`std::__1::__hash_memory`, `__atomic_wait_native`) that
     -- toolchain-built `libleanrt.a`/`libleancpp.a` reference, which
     -- breaks executable links (dynlibs tolerate the unresolved
-    -- symbols; exes do not). GMP resolves via the toolchain clang's
-    -- default search dirs. Mirrors `leanprover/lp`'s lakefile.
-    #[]
+    -- symbols; exes do not). Mirrors `leanprover/lp`'s lakefile.
+    --
+    -- GMP: v4.38 dropped GMP from the Lean toolchain, which used to link its
+    -- static GMP into every executable and so satisfied the bridge's
+    -- `__gmpz_*` / `__gmpq_*` references. Link `SoplexFFI`'s vendored PIC
+    -- archive instead (its `build-gmp/libgmp.a`, built before any module here
+    -- via the `soplexffi` dependency), hidden from dynsym as in `SoplexFFI`.
+    #[(soplexFFIRoot / "build-gmp" / "libgmp.a").toString,
+      "-Wl,--exclude-libs,libgmp.a"]
 
 package LPBackendSoplexFFI where
   moreLinkArgs := soplexFFIRuntimeLinkArgs

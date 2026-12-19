@@ -69,9 +69,24 @@ jobs:
             mingw-w64-x86_64-ninja
             mingw-w64-x86_64-make
             mingw-w64-x86_64-gmp
-            mingw-w64-x86_64-boost
+            mingw-w64-ucrt-x86_64-boost
             git
             unzip
+      - name: Use the UCRT64 Boost headers
+        # MSYS2 no longer packages Boost for MINGW64 (only UCRT64/CLANG64).
+        # SoPlex uses Boost header-only, so build against the UCRT64 headers with
+        # the MINGW64 toolchain: CMake finds BoostConfig through CMAKE_PREFIX_PATH
+        # (SoPlex's cmake_minimum_required(3.11) leaves CMP0074 at OLD, so
+        # BOOST_ROOT is ignored), and the bridge compile finds the headers through
+        # CPLUS_INCLUDE_PATH (a copy holding only `boost/`, so no other UCRT64
+        # header can shadow MINGW64's).
+        run: |
+          set -e
+          inc="$(cygpath -u "$RUNNER_TEMP")/boost-include"
+          mkdir -p "$inc"
+          cp -r /ucrt64/include/boost "$inc/"
+          echo "CMAKE_PREFIX_PATH=$(cygpath -m /ucrt64)" >> "$GITHUB_ENV"
+          echo "CPLUS_INCLUDE_PATH=$(cygpath -m "$inc")" >> "$GITHUB_ENV"
       # `elan-init.exe` is a Windows binary; install it from Git Bash where
       # `HOME == USERPROFILE` (under MSYS2 they diverge and the installer
       # picks the wrong target dir). `.elan-path` is portable text, read
@@ -81,7 +96,8 @@ jobs:
         run: |
           set -e
           curl -sSfL https://github.com/leanprover/elan/releases/latest/download/elan-x86_64-pc-windows-msvc.zip -o elan-init.zip
-          unzip -q elan-init.zip
+          # windows-latest's Git Bash no longer ships `unzip`; 7-Zip is preinstalled.
+          7z x -y elan-init.zip > /dev/null
           MSYS2_ARG_CONV_EXCL="*" ./elan-init.exe -y --default-toolchain none --no-modify-path
           ELAN_DIR_MSYS="$(cygpath -u "$USERPROFILE")/.elan"
           echo "$ELAN_DIR_MSYS/bin" > .elan-path
