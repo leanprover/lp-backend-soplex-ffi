@@ -70,7 +70,11 @@ def leanLibDirArgs : Array String :=
 
 def soplexFFIRuntimeLinkArgs : Array String :=
   if System.Platform.isOSX then
-    #[]
+    -- GMP: until v4.38 the Lean toolchain linked its own static GMP into every
+    -- executable, which also satisfied the bridge's `__gmpz_*` / `__gmpq_*`
+    -- references. v4.38 dropped GMP from the toolchain, so name Homebrew's
+    -- (as `SoplexFFI`'s own lakefile does).
+    #["-L/opt/homebrew/lib", "-L/usr/local/lib", "-lgmpxx", "-lgmp"]
   else if System.Platform.isWindows then
     let mingwLibDir := soplexFFIRoot / "vendor" / "mingw-libs"
     -- The Lean toolchain's `crt2.o` references `_gnu_exception_handler` and
@@ -98,7 +102,9 @@ def soplexFFIRuntimeLinkArgs : Array String :=
     -- dirs, but those also hold Ubuntu's `libc++.so`; keep the
     -- toolchain lib dir FIRST so `-lc++` binds to the toolchain's.
     leanLibDirArgs ++
-    #["-L/usr/lib/x86_64-linux-gnu",
+    #[(soplexFFIRoot / "build-gmp" / "libgmp.a").toString,
+      "-Wl,--exclude-libs,libgmp.a",
+      "-L/usr/lib/x86_64-linux-gnu",
       "-L/usr/lib/aarch64-linux-gnu",
       "-L/usr/lib64",
       "-L/usr/lib"] ++ sanitizerArgs
@@ -110,9 +116,15 @@ def soplexFFIRuntimeLinkArgs : Array String :=
     -- (`std::__1::__hash_memory`, `__atomic_wait_native`) that
     -- toolchain-built `libleanrt.a`/`libleancpp.a` reference, which
     -- breaks executable links (dynlibs tolerate the unresolved
-    -- symbols; exes do not). GMP resolves via the toolchain clang's
-    -- default search dirs. Mirrors `leanprover/lp`'s lakefile.
-    #[]
+    -- symbols; exes do not). Mirrors `leanprover/lp`'s lakefile.
+    --
+    -- GMP: v4.38 dropped GMP from the Lean toolchain, which used to link its
+    -- static GMP into every executable and so satisfied the bridge's
+    -- `__gmpz_*` / `__gmpq_*` references. Link `SoplexFFI`'s vendored PIC
+    -- archive instead (its `build-gmp/libgmp.a`, built before any module here
+    -- via the `soplexffi` dependency), hidden from dynsym as in `SoplexFFI`.
+    #[(soplexFFIRoot / "build-gmp" / "libgmp.a").toString,
+      "-Wl,--exclude-libs,libgmp.a"]
 
 package LPBackendSoplexFFI where
   moreLinkArgs := soplexFFIRuntimeLinkArgs
