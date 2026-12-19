@@ -10,11 +10,11 @@ open System Lake DSL
   `initialize` block that calls `LPTactic.registerBackend`.
 -/
 
-require LPCore from git "https://github.com/leanprover/lp-core" @ "8b6d241bc84e54357aa6628f1b18ff795d53de7e"
+require LPCore from git "https://github.com/leanprover/lp-core" @ "e4fee1520c35548854cff01f7a803dc6e72ab42a"
 
-require LPTactic from git "https://github.com/leanprover/lp-tactic" @ "86634295a1fa2b45110a680215e208b16f40cd33"
+require LPTactic from git "https://github.com/leanprover/lp-tactic" @ "c268ec61132ef38a2beb51656d65c4c7fb8475e2"
 
-require SoplexFFI from git "https://github.com/leanprover/soplex-ffi" @ "c076d61ac71c3b95fd61845ff914f4c0035b3ff5"
+require SoplexFFI from git "https://github.com/leanprover/soplex-ffi" @ "27df1caa9944d1741a2adaf68c6f8fbb41cfa1ca"
 
 def sanitizerEnabled : Bool :=
   match get_config? sanitize with
