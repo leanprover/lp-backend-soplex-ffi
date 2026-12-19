@@ -14,7 +14,7 @@ require LPCore from git "https://github.com/leanprover/lp-core" @ "e4fee1520c355
 
 require LPTactic from git "https://github.com/leanprover/lp-tactic" @ "c268ec61132ef38a2beb51656d65c4c7fb8475e2"
 
-require SoplexFFI from git "https://github.com/leanprover/soplex-ffi" @ "27df1caa9944d1741a2adaf68c6f8fbb41cfa1ca"
+require SoplexFFI from git "https://github.com/leanprover/soplex-ffi" @ "356d32ed028f61d059a07941bae56592bbdde2a0"
 
 def sanitizerEnabled : Bool :=
   match get_config? sanitize with
